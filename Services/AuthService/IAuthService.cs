@@ -17,6 +17,10 @@ namespace MiApi.Services.AuthService
 
         Task<AuthResponse> RefreshAsync(string refreshToken, string? ip);
 
+        Task<IdentityResult> ResetPassword(string password, string email, string token);
+
+        Task VerifyUserByEmail(string email, string secret);
+
         Task LogoutAsync(string refreshToken);
 
         Task RevokeAllAsync(string userId);

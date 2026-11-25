@@ -21,6 +21,8 @@ using Microsoft.VisualBasic;
 using System.Net.WebSockets;
 using MiApi.Data;
 using Microsoft.EntityFrameworkCore;
+using System.Security.Cryptography;
+using Microsoft.AspNetCore.DataProtection;
 
 namespace MiApi.Services.AuthService
 {
@@ -217,5 +219,51 @@ namespace MiApi.Services.AuthService
             return "Registro exitoso. Revisa tu correo para confirmar la cuenta.";
         }
 
+        public async Task<IdentityResult> ResetPassword(string password, string email, string token)
+        {
+            var invalid = IdentityResult.Failed(new IdentityError
+            {
+                Code = "InvalidToken",
+                Description = "El enlace venció o no es válido."
+            });
+
+            if (string.IsNullOrWhiteSpace(password) ||
+                string.IsNullOrWhiteSpace(email) ||
+                string.IsNullOrWhiteSpace(token))
+                return invalid;
+
+            var user = await _userManager.FindByEmailAsync(email);
+            if (user is null) return invalid;
+
+            string rawToken;
+            try { rawToken = Encoding.UTF8.GetString(WebEncoders.Base64UrlDecode(token)); }
+            catch (FormatException) { return invalid; }
+
+            return await _userManager.ResetPasswordAsync(user, rawToken, password);
+
+        }
+
+        public async Task VerifyUserByEmail(string email, string secret)
+        {
+            var user = await _userManager.FindByEmailAsync(email);
+
+            // Mismo mensaje para "no existe" y "contraseña incorrecta" (evita enumeración de usuarios)
+            if (user is not null)
+            {
+                var token = await _userManager.GeneratePasswordResetTokenAsync(user);
+                var code = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(token));
+                var bind = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(secret)));
+
+                var link = $"{_configuration["App:ApiUrl"]}/api/auth/page-change-password" +
+               $"?email={Uri.EscapeDataString(user.Email!)}&token={code}&b={bind}";
+
+                await _emailService.SendAsync(
+                    email,
+                    "Reestablece la contrasena",
+                    $"<p>Haz clic <a href='{link}'>aquí</a> para reestablecer  tu contrasena.</p>");
+            }
+
+
+        }
     }
 }
