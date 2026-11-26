@@ -27,6 +27,7 @@ var jwt = builder.Configuration.GetSection("Jwt").Get<JwtSettings>()!;
 // Add services to the container.
 
 builder.Services.AddControllers();
+builder.Services.AddRazorComponents();
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
 

@@ -6,15 +6,18 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading.Tasks;
+using MiApi.Components;
 using MiApi.Dtos;
 using MiApi.Models;
 using MiApi.Services.AuthService;
 using MiApi.Services.AuthService.Jwt.Models;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.Data;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.EntityFrameworkCore.Metadata.Internal;
 
 namespace MiApi.Controllers
 {
@@ -131,12 +134,11 @@ namespace MiApi.Controllers
             if (!result.Succeeded)
             {
                 var error = string.Join(" ", result.Errors.Select(e => e.Description));
-                return Content(BuildPage(false, "No se pudo confirmar", error), "text/html; charset=utf-8");
+                return BuildPage(false, "No se pudo confirmar", error);
             }
 
-            return Content(
-                BuildPage(true, "¡Correo confirmado!", "Tu cuenta ya está activa. Ya puedes iniciar sesión."),
-                "text/html; charset=utf-8");
+            return 
+                BuildPage(true, "¡Correo confirmado!", "Tu cuenta ya está activa. Ya puedes iniciar sesión.");
         }
 
 
@@ -146,8 +148,8 @@ namespace MiApi.Controllers
 
         public async Task<IActionResult> PageChangePassword([FromQuery] string email, [FromQuery] string token, [FromQuery] string b)
         {
-            var invalid = HtmlPage(BuildPage(false, "Enlace no válido",
-                "El enlace venció o no es válido. Solicítalo de nuevo desde este mismo navegador."));
+            var invalid = BuildPage(false, "Enlace no válido",
+                "El enlace venció o no es válido. Solicítalo de nuevo desde este mismo navegador.");
 
             if (!IsBoundToThisBrowser(b)) return invalid;
 
@@ -167,7 +169,7 @@ namespace MiApi.Controllers
 
             if (!tokenOk) return invalid;
 
-            return HtmlPage(BuildPageResetPassword(token, user.Email, b));
+            return BuildPageResetPassword(token, user.Email, b);
 
         }
 
@@ -197,14 +199,14 @@ namespace MiApi.Controllers
         [AllowAnonymous]
         public async Task<IActionResult> ResetPassword([FromForm] ResetPasswordForm form)
         {
-            var fail = HtmlPage(BuildPage(false, "No se pudo actualizar",
-                "El enlace venció o no es válido. Solicítalo de nuevo desde este mismo navegador."));
+            var fail = BuildPage(false, "No se pudo actualizar",
+                "El enlace venció o no es válido. Solicítalo de nuevo desde este mismo navegador.");
 
             if (!IsBoundToThisBrowser(form.Bind)) return fail;
 
             if (form.NewPassword != form.ConfirmPassword)
-                return HtmlPage(BuildPageResetPassword(form.Token, form.Email, form.Bind,
-                    "Las contraseñas no coinciden."));
+                return BuildPageResetPassword(form.Token, form.Email, form.Bind,
+                    "Las contraseñas no coinciden.");
 
             var result = await _authService.ResetPassword(form.NewPassword, form.Email, form.Token);
 
@@ -214,13 +216,13 @@ namespace MiApi.Controllers
                 // los de token inválido caen en "fail"
                 var policyError = result.Errors.FirstOrDefault(e => e.Code.StartsWith("Password"));
                 return policyError is not null
-                    ? HtmlPage(BuildPageResetPassword(form.Token, form.Email, form.Bind, policyError.Description))
+                    ? BuildPageResetPassword(form.Token, form.Email, form.Bind, policyError.Description)
                     : fail;
             }
 
             Response.Cookies.Delete("pwd_reset_bind");
-            return HtmlPage(BuildPage(true, "Contraseña actualizada",
-                "Tu contraseña se cambió correctamente. Ya puedes iniciar sesión."));
+            return BuildPage(true, "Contraseña actualizada",
+                "Tu contraseña se cambió correctamente. Ya puedes iniciar sesión.");
         }
 
         [HttpPost("forgot-password")]
@@ -246,133 +248,42 @@ namespace MiApi.Controllers
 
 
 
-        private string BuildPage(bool success, string title, string message)
+        private static IActionResult BuildPage(bool success, string title, string message)
         {
-            var color = success ? "#16a34a" : "#dc2626";
-            var icon = success ? "✓" : "✕";
-            var loginUrl = WebUtility.HtmlEncode(_configuration["App:FrontendUrl"] + "/login");
 
-            return $$"""
-    <!DOCTYPE html>
-    <html lang="es">
-    <head>
-      <meta charset="utf-8">
-      <meta name="viewport" content="width=device-width, initial-scale=1">
-      <title>{{WebUtility.HtmlEncode(title)}}</title>
-      <style>
-        * { box-sizing: border-box; }
-        body {
-          margin: 0; min-height: 100vh; display: flex;
-          align-items: center; justify-content: center;
-          background: #f3f4f6; font-family: system-ui, sans-serif;
-        }
-        .card {
-          background: #fff; max-width: 420px; width: 90%;
-          padding: 40px 32px; border-radius: 16px; text-align: center;
-          box-shadow: 0 10px 30px rgba(0,0,0,.1);
-        }
-        .icon {
-          width: 72px; height: 72px; margin: 0 auto 20px;
-          border-radius: 50%; background: {{color}}; color: #fff;
-          font-size: 40px; line-height: 72px;
-        }
-        h1 { margin: 0 0 12px; font-size: 24px; color: #111827; }
-        p { margin: 0 0 28px; color: #6b7280; line-height: 1.5; }
-        a.btn {
-          display: inline-block; padding: 12px 28px; border-radius: 8px;
-          background: {{color}}; color: #fff; text-decoration: none; font-weight: 600;
-        }
-      </style>
-    </head>
-    <body>
-      <div class="card">
-        <div class="icon">{{icon}}</div>
-        <h1>{{WebUtility.HtmlEncode(title)}}</h1>
-        <p>{{WebUtility.HtmlEncode(message)}}</p>
-        <a class="btn" href="{{loginUrl}}">Ir a iniciar sesión</a>
-      </div>
-    </body>
-    </html>
-    """;
+            var parameters = new Dictionary<string, object?>
+            {
+                [nameof(StatusPage.Success)] = success,
+                [nameof(StatusPage.Title)] = title,
+                [nameof(StatusPage.Message)] = message,
+            };
+
+            return AsActionResult(new RazorComponentResult<StatusPage>(parameters));
         }
 
-    private string BuildPageResetPassword(string? token, string? email, string? bind, string? error = null)
+        private static IActionResult BuildPageResetPassword(string? token, string? email, string? bind, string? error = null)
         {
-                     var color = "#2563eb";
-            var errorHtml = string.IsNullOrEmpty(error)
-                ? ""
-                : $"<div class=\"error\">{WebUtility.HtmlEncode(error)}</div>";
+            var parameters = new Dictionary<string, object?>
+            {
+                [nameof(ResetPasswordPage.Token)] = token,
+                [nameof(ResetPasswordPage.Email)] = email,
+                [nameof(ResetPasswordPage.Bind)] = bind,
+                [nameof(ResetPasswordPage.Error)] = error
+            };
 
-            return $$"""
-    <!DOCTYPE html>
-    <html lang="es">
-    <head>
-      <meta charset="utf-8">
-      <meta name="viewport" content="width=device-width, initial-scale=1">
-      <title>Restablecer contraseña</title>
-      <style>
-        * { box-sizing: border-box; }
-        body {
-          margin: 0; min-height: 100vh; display: flex;
-          align-items: center; justify-content: center;
-          background: #f3f4f6; font-family: system-ui, sans-serif;
+            return AsActionResult(new RazorComponentResult<ResetPasswordPage>(parameters));
         }
-        .card {
-          background: #fff; max-width: 420px; width: 90%;
-          padding: 40px 32px; border-radius: 16px; text-align: center;
-          box-shadow: 0 10px 30px rgba(0,0,0,.1);
-        }
-        .icon {
-          width: 72px; height: 72px; margin: 0 auto 20px;
-          border-radius: 50%; background: {{color}}; color: #fff;
-          font-size: 34px; line-height: 72px;
-        }
-        h1 { margin: 0 0 12px; font-size: 24px; color: #111827; }
-        p { margin: 0 0 24px; color: #6b7280; line-height: 1.5; }
-        form { text-align: left; }
-        label { display: block; margin: 14px 0 6px; font-size: 14px; font-weight: 600; color: #374151; }
-        input[type=password], input[type=text] {
-          width: 100%; padding: 12px 14px; font-size: 16px;
-          border: 1px solid #d1d5db; border-radius: 8px;
-        }
-        input:focus { outline: 2px solid {{color}}; outline-offset: 1px; border-color: transparent; }
-        .error {
-          margin-top: 16px; padding: 10px 12px; border-radius: 8px;
-          background: #fee2e2; color: #b91c1c; font-size: 14px;
-        }
-        button.btn {
-          width: 100%; margin-top: 24px; padding: 12px 28px; border: 0;
-          border-radius: 8px; background: {{color}}; color: #fff;
-          font-size: 16px; font-weight: 600; cursor: pointer;
-        }
-        button.btn:hover { filter: brightness(.92); }
-      </style>
-    </head>
-    <body>
-      <div class="card">
-        <div class="icon">🔒</div>
-        <h1>Restablecer contraseña</h1>
-        <p>Crea una nueva contraseña para <strong>{{WebUtility.HtmlEncode(email ?? "")}}</strong>.</p>
 
-        <form method="post" action="/api/auth/reset-password">
-          <input type="hidden" name="Token" value="{{WebUtility.HtmlEncode(token ?? "")}}">
-          <input type="hidden" name="Email" value="{{WebUtility.HtmlEncode(email ?? "")}}">
-          <input type="hidden" name="Bind"  value="{{WebUtility.HtmlEncode(bind ?? "")}}">
 
-          <label for="p1">Nueva contraseña</label>
-          <input id="p1" type="password" name="NewPassword" minlength="8" required autocomplete="new-password">
+        //Helpers
 
-          <label for="p2">Confirmar contraseña</label>
-          <input id="p2" type="password" name="ConfirmPassword" minlength="8" required autocomplete="new-password">
+        private static IActionResult AsActionResult(IResult result) =>
+            new ResultActionResult(result);
 
-          {{errorHtml}}
-
-          <button class="btn" type="submit">Guardar contraseña</button>
-        </form>
-      </div>
-    </body>
-    </html>
-    """;
+        private sealed class ResultActionResult(IResult result) : IActionResult
+        {
+            public Task ExecuteResultAsync(ActionContext context) =>
+                result.ExecuteAsync(context.HttpContext);
         }
     }
 }
