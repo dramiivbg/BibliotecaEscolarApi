@@ -19,6 +19,7 @@ using MiApi.Services.Auth.Jwt.Models;
 using MiApi.Services.Auth.Jwt.Services;
 using MiApi.Services.AuthService.Jwt.Services;
 using System.Security.Claims;
+using MiApi.Services.DashboardService;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -118,6 +119,7 @@ builder.Services.AddScoped<ISmsService, SmsService>();
 builder.Services.AddScoped<IEmailService, EmailService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<ITokenService, TokenService>();
+builder.Services.AddScoped<IDashboardService , DashboardService>();
 
 builder.Services.AddCors(options =>
 {
